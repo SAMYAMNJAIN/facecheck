@@ -1,0 +1,11 @@
+timm
+fastapi
+uvicorn
+python-multipart
+opencv-python
+pillow
+numpy
+pandas
+scikit-learn
+matplotlib
+tqdm

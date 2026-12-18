@@ -1,0 +1,6 @@
+data/
+faces/
+__pycache__/
+.venv/
+models/*.pth
+models/gradcam.png

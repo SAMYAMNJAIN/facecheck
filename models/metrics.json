@@ -1,0 +1,14 @@
+{
+  "frame_auc": 0.8676,
+  "video_auc": 0.9231,
+  "accuracy": 0.7579,
+  "f1": 0.7113,
+  "per_method": {
+    "Real (original)": 0.8452,
+    "fake": 0.6538
+  },
+  "n_train_videos": 486,
+  "n_val_videos": 114,
+  "backbone": "EfficientNet-B0",
+  "epochs": 4
+}

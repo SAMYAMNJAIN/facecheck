@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FaceCheck: deepfake detector</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #E6EAEE;
+  --sheet: #FFFFFF;
+  --ink: #16202B;
+  --muted: #56616D;
+  --line: #C9D1D9;
+  --real: #12805C;
+  --fake: #C62E4A;
+  --probe: #2B4CC9;
+  --radius-lg: 14px;
+  --radius-sm: 6px;
+  --font: "Archivo", "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font); font-size: 17px; line-height: 1.55; }
+img { max-width: 100%; display: block; }
+a { color: var(--probe); }
+:focus-visible { outline: 3px solid var(--probe); outline-offset: 3px; }
+
+.wrap { max-width: 1160px; margin: 0 auto; padding: 0 28px; }
+
+header.top { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
+.mark { font-stretch: 125%; font-weight: 800; font-size: 20px; letter-spacing: -0.01em; text-decoration: none; color: var(--ink); display: flex; align-items: center; gap: 10px; }
+.mark svg { width: 26px; height: 26px; }
+nav a { color: var(--muted); text-decoration: none; margin-left: 26px; font-size: 15px; }
+nav a:hover { color: var(--ink); }
+
+/* hero / detector */
+.detector { display: grid; grid-template-columns: 5fr 7fr; gap: 28px; padding: 36px 0 72px; align-items: start; }
+h1 { font-stretch: 125%; font-weight: 800; font-size: clamp(40px, 5.6vw, 68px); line-height: 0.98; letter-spacing: -0.025em; margin: 0 0 20px; }
+.lede { color: var(--muted); max-width: 38ch; margin: 0 0 30px; }
+
+.drop { display: block; border: 2px dashed var(--line); border-radius: var(--radius-lg); background: var(--sheet); padding: 34px 24px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+.drop:hover, .drop.over { border-color: var(--probe); background: #F4F6FD; }
+.drop strong { display: block; font-size: 18px; margin-bottom: 4px; }
+.drop span { color: var(--muted); font-size: 14px; }
+.btn { display: inline-block; margin-top: 18px; background: var(--probe); color: #fff; border: 0; border-radius: var(--radius-sm); padding: 11px 20px; font: 600 15px var(--font); cursor: pointer; }
+.btn:hover { background: #2240AE; }
+.btn.ghost { background: transparent; color: var(--probe); border: 1.5px solid var(--probe); }
+.drop .btn { color: #fff; }
+.note { font-size: 13px; color: var(--muted); margin-top: 16px; }
+
+/* analysis panel */
+.panel { background: var(--sheet); border-radius: var(--radius-lg); padding: 28px; min-height: 520px; display: flex; flex-direction: column; }
+.empty { margin: auto; text-align: center; color: var(--muted); max-width: 34ch; }
+.empty .outline { width: 120px; margin: 0 auto 18px; opacity: .55; }
+
+.verdict { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.verdict h2 { font-stretch: 112%; font-weight: 800; font-size: clamp(28px, 3.4vw, 40px); line-height: 1.05; margin: 0; letter-spacing: -0.02em; }
+.verdict .pct { font-size: 15px; color: var(--muted); }
+.panel.is-fake .verdict h2 { color: var(--fake); }
+.panel.is-real .verdict h2 { color: var(--real); }
+
+.meter { position: relative; height: 10px; border-radius: 5px; margin: 18px 0 6px; background: linear-gradient(90deg, var(--real) 0%, #D8DDE2 50%, var(--fake) 100%); }
+.meter i { position: absolute; top: -5px; width: 4px; height: 20px; background: var(--ink); border-radius: 2px; transform: translateX(-2px); transition: left .5s ease; }
+.meter-scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+
+/* the compare viewer: face vs. heatmap */
+.compare { position: relative; margin: 24px auto 8px; width: 100%; max-width: 380px; aspect-ratio: 1; border-radius: var(--radius-sm); overflow: hidden; background: #000; user-select: none; touch-action: none; }
+.compare img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.compare .heat { clip-path: inset(0 calc(100% - var(--pos, 50%)) 0 0); }
+.compare .handle { position: absolute; top: 0; bottom: 0; left: var(--pos, 50%); width: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+.compare .handle::after { content: ""; position: absolute; top: 50%; left: 50%; width: 30px; height: 30px; transform: translate(-50%, -50%); border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.compare input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; margin: 0; }
+.compare-legend { width: 100%; display: flex; justify-content: space-between; max-width: 380px; margin: 0 auto; font-size: 13px; color: var(--muted); }
+
+.scan { position: absolute; left: 0; right: 0; height: 3px; background: var(--probe); box-shadow: 0 0 18px 4px rgba(43,76,201,.55); animation: scan 1.4s ease-in-out infinite alternate; }
+@keyframes scan { from { top: 0; } to { top: calc(100% - 3px); } }
+
+.warn { background: #FFF4E5; color: #7A4B00; border-radius: var(--radius-sm); padding: 10px 14px; font-size: 14px; margin-top: 16px; }
+.error { background: #FCE8EC; color: #8A1C31; border-radius: var(--radius-sm); padding: 12px 16px; font-size: 15px; }
+
+.timeline { margin-top: 22px; }
+.timeline h3 { font-size: 15px; margin: 0 0 8px; }
+.bars { display: flex; align-items: flex-end; gap: 4px; height: 90px; border-bottom: 1px solid var(--line); position: relative; }
+.bars::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dashed var(--line); }
+.bars div { flex: 1; border-radius: 3px 3px 0 0; min-height: 3px; }
+.bars-scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
+.again { margin-top: auto; padding-top: 20px; text-align: right; }
+
+/* sections */
+section.band { padding: 72px 0; border-top: 1px solid var(--line); }
+h2.sec { font-stretch: 118%; font-weight: 800; font-size: clamp(28px, 3.6vw, 42px); letter-spacing: -0.02em; line-height: 1.05; margin: 0 0 12px; }
+.sec-lede { color: var(--muted); max-width: 60ch; margin: 0 0 40px; }
+
+.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; counter-reset: step; list-style: none; padding: 0; margin: 0; }
+.steps li { counter-increment: step; }
+.steps li::before { content: counter(step); display: block; font-stretch: 125%; font-weight: 800; font-size: 44px; line-height: 1; color: var(--probe); margin-bottom: 12px; }
+.steps h3 { font-size: 18px; margin: 0 0 6px; }
+.steps p { color: var(--muted); margin: 0; font-size: 15px; }
+
+.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.figures { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border-radius: var(--radius-lg); overflow: hidden; }
+.figures div { background: var(--sheet); padding: 22px; }
+.figures b { display: block; font-stretch: 112%; font-weight: 800; font-size: 34px; line-height: 1.1; }
+.figures span { color: var(--muted); font-size: 14px; }
+.methods { background: var(--sheet); border-radius: var(--radius-lg); padding: 22px 24px; }
+.methods h3 { margin: 0 0 14px; font-size: 16px; }
+.mrow { display: grid; grid-template-columns: 150px 1fr 48px; align-items: center; gap: 12px; font-size: 14px; margin-bottom: 10px; }
+.mrow .track { height: 8px; background: var(--paper); border-radius: 4px; overflow: hidden; }
+.mrow .track i { display: block; height: 100%; background: var(--probe); border-radius: 4px; }
+.mrow .track i.realbar { background: var(--real); }
+.mrow b { text-align: right; font-weight: 600; }
+.small { font-size: 14px; color: var(--muted); margin-top: 18px; }
+
+.limits { margin-top: 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+.limits p { color: var(--muted); margin: 0 0 14px; }
+.limits h3 { margin: 0 0 8px; font-size: 18px; }
+
+footer { padding: 32px 0 48px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
+
+@media (max-width: 900px) {
+  .detector, .metrics, .limits { grid-template-columns: 1fr; }
+  .steps { grid-template-columns: 1fr 1fr; }
+  nav { display: none; }
+  .panel { min-height: 0; }
+}
+@media (max-width: 520px) {
+  .steps { grid-template-columns: 1fr; }
+  .mrow { grid-template-columns: 110px 1fr 44px; }
+  .wrap { padding: 0 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scan { animation: none; top: 50%; }
+  .meter i { transition: none; }
+  html { scroll-behavior: auto; }
+}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <a class="mark" href="#">
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+        <path d="M4 10V5h5M23 5h5v5M28 22v5h-5M9 27H4v-5"/><circle cx="16" cy="15" r="6"/><path d="M10 25c1.5-3 3.6-4 6-4s4.5 1 6 4"/>
+      </svg>
+      FaceCheck
+    </a>
+    <nav>
+      <a href="#analyze">Analyze</a>
+      <a href="#how">How it works</a>
+      <a href="#model">Model</a>
+      <a href="#limits">Limits</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="detector" id="analyze">
+      <div>
+        <h1>Is this face real?</h1>
+        <p class="lede">Upload a photo or a short video. FaceCheck finds the face, estimates whether it has been manipulated by AI, and shows you where it looked.</p>
+
+        <label class="drop" id="drop" tabindex="0">
+          <strong>Drop an image or video here</strong>
+          <span>JPG, PNG, WEBP, MP4, MOV or AVI, up to 100 MB</span><br>
+          <span class="btn">Choose file</span>
+          <input type="file" id="file" accept="image/*,video/*" hidden>
+        </label>
+        <p class="note">Files are processed on the server for this analysis and are not stored.</p>
+      </div>
+
+      <div class="panel" id="panel" aria-live="polite">
+        <div class="empty" id="empty">
+          <svg class="outline" viewBox="0 0 120 120" fill="none" stroke="#56616D" stroke-width="2" aria-hidden="true">
+            <path d="M8 30V8h22M90 8h22v22M112 90v22H90M30 112H8V90"/>
+            <ellipse cx="60" cy="54" rx="22" ry="27"/><path d="M28 104c5-14 17-21 32-21s27 7 32 21"/>
+          </svg>
+          <p>Your result appears here: a verdict, a confidence score and a heatmap of the regions that drove the decision.</p>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<section class="band" id="how">
+  <div class="wrap">
+    <h2 class="sec">How it works</h2>
+    <p class="sec-lede">The same four steps run for every file. For a video, they run on 16 evenly spaced frames and the scores are averaged.</p>
+    <ol class="steps">
+      <li><h3>Find the face</h3><p>MTCNN, a face detector, locates the most prominent face and crops it with a margin around the jawline and hairline.</p></li>
+      <li><h3>Normalise</h3><p>The crop is resized to 224 × 224 pixels and normalised the same way as the training images.</p></li>
+      <li><h3>Classify</h3><p>An EfficientNet-B0 network, fine-tuned on FaceForensics++, outputs the probability that the face is manipulated.</p></li>
+      <li><h3>Explain</h3><p>Grad-CAM traces the decision back to the image and highlights the regions that influenced it most.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="band" id="model" hidden>
+  <div class="wrap">
+    <h2 class="sec">Model performance</h2>
+    <p class="sec-lede" id="model-lede">Measured on validation videos the model never saw during training. Videos were split by source, so frames of the same clip never appear in both sets.</p>
+    <div class="metrics">
+      <div class="figures" id="figures"></div>
+      <div class="methods">
+        <h3>Accuracy by manipulation method</h3>
+        <div id="methods"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="limits">
+  <div class="wrap">
+    <h2 class="sec">What this can and can't tell you</h2>
+    <div class="limits">
+      <div>
+        <h3>Good at</h3>
+        <p>Face swaps and facial re-enactment of the kinds in FaceForensics++: Deepfakes, Face2Face, FaceSwap, NeuralTextures, FaceShifter and Google's DeepFakeDetection set.</p>
+        <p>Compressed video at social-media quality, which is what it was trained on.</p>
+      </div>
+      <div>
+        <h3>Less reliable on</h3>
+        <p>Phone photos, studio portraits and fully AI-generated faces. They look different from the training data, so a real photo can be flagged as manipulated.</p>
+        <p>New deepfake methods. Treat every result as a signal to check further, not as proof.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">FaceCheck is a student research prototype. Dataset: FaceForensics++ (Rössler et al., ICCV 2019). Model: EfficientNet-B0 with MTCNN face detection and Grad-CAM.</div>
+</footer>
+
+<script>
+const drop = document.getElementById('drop');
+const input = document.getElementById('file');
+const panel = document.getElementById('panel');
+const emptyHTML = panel.innerHTML;
+
+drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => { if (e.dataTransfer.files[0]) analyze(e.dataTransfer.files[0]); });
+input.addEventListener('change', () => { if (input.files[0]) analyze(input.files[0]); input.value = ''; });
+
+function escapeHTML(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function showLoading(file) {
+  panel.className = 'panel';
+  const isImg = file.type.startsWith('image/');
+  const url = isImg ? URL.createObjectURL(file) : '';
+  panel.innerHTML = `
+    <div class="verdict"><h2>Analyzing…</h2><span class="pct">${escapeHTML(file.name)}</span></div>
+    <div class="compare" style="max-width:380px">
+      ${isImg ? `<img src="${url}" alt="" style="object-fit:contain;opacity:.85">` : ''}
+      <div class="scan"></div>
+    </div>
+    <p class="compare-legend" style="justify-content:center">${isImg ? 'Finding the face and running the model' : 'Reading 16 frames from the video and checking each face'}</p>`;
+}
+
+function showError(msg) {
+  panel.className = 'panel';
+  panel.innerHTML = `<div class="error" role="alert">${escapeHTML(msg)}</div>
+    <div class="again"><button class="btn ghost" onclick="resetPanel()">Analyze another file</button></div>`;
+}
+
+function resetPanel() { panel.className = 'panel'; panel.innerHTML = emptyHTML; }
+
+async function analyze(file) {
+  showLoading(file);
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const res = await fetch('/api/analyze', { method: 'POST', body: fd });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `The server returned an error (${res.status}). Try again.`);
+    render(data);
+  } catch (err) {
+    showError(err.message === 'Failed to fetch' ? 'The server could not be reached. Check that the Colab notebook is still running.' : err.message);
+  }
+}
+
+function render(d) {
+  const fake = d.label === 'fake';
+  const pct = Math.round(d.prob_fake * 100);
+  panel.className = 'panel ' + (fake ? 'is-fake' : 'is-real');
+  const sure = Math.abs(d.prob_fake - 0.5) < 0.15 ? ' (low confidence)' : '';
+  let timeline = '';
+  if (d.kind === 'video' && d.frames.length) {
+    const bars = d.frames.map(f => `<div title="${f.time}s: ${Math.round(f.prob * 100)}% manipulated" style="height:${Math.max(3, f.prob * 100)}%;background:${f.prob >= 0.5 ? 'var(--fake)' : 'var(--real)'}"></div>`).join('');
+    const last = d.frames[d.frames.length - 1].time;
+    timeline = `<div class="timeline"><h3>Score for each checked frame</h3>
+      <div class="bars" role="img" aria-label="Manipulation probability for ${d.frames.length} video frames">${bars}</div>
+      <div class="bars-scale"><span>0s</span><span>Dashed line = 50% threshold</span><span>${last}s</span></div></div>`;
+  }
+  panel.innerHTML = `
+    <div class="verdict">
+      <h2>${fake ? 'Likely manipulated' : 'Likely authentic'}</h2>
+      <span class="pct">${pct}% probability of manipulation${sure}</span>
+    </div>
+    <div class="meter" aria-hidden="true"><i style="left:50%"></i></div>
+    <div class="meter-scale"><span>Authentic</span><span>Manipulated</span></div>
+    <div class="compare" id="cmp" style="--pos:50%">
+      <img src="${d.face}" alt="Detected face">
+      <img class="heat" src="${d.heatmap}" alt="Heatmap of regions that influenced the decision">
+      <div class="handle"></div>
+      <input type="range" min="0" max="100" value="50" aria-label="Slide to compare the face with the heatmap">
+    </div>
+    <div class="compare-legend"><span>Heatmap</span><span>Drag to compare</span><span>Face</span></div>
+    ${d.kind === 'video' ? '<p class="small" style="text-align:center;margin-top:8px">Showing the frame the model found most suspicious.</p>' : ''}
+    ${d.face_found ? '' : '<div class="warn">No face was detected, so the whole image was analysed. The result is unreliable.</div>'}
+    ${timeline}
+    <div class="again"><button class="btn ghost" onclick="document.getElementById('file').click()">Analyze another file</button></div>`;
+  requestAnimationFrame(() => { panel.querySelector('.meter i').style.left = pct + '%'; });
+  const cmp = document.getElementById('cmp');
+  cmp.querySelector('input').addEventListener('input', e => cmp.style.setProperty('--pos', e.target.value + '%'));
+}
+
+// Model performance section, filled from metrics.json written by the notebook
+fetch('/api/info').then(r => r.json()).then(m => {
+  if (!m || m.video_auc === undefined) return;
+  const fig = [
+    [m.video_auc.toFixed(3), 'Video-level AUC'],
+    [m.frame_auc.toFixed(3), 'Frame-level AUC'],
+    [(m.accuracy * 100).toFixed(1) + '%', 'Frame accuracy'],
+    [m.f1.toFixed(3), 'F1 score'],
+  ];
+  document.getElementById('figures').innerHTML = fig.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
+  document.getElementById('methods').innerHTML = Object.entries(m.per_method).map(([k, v]) =>
+    `<div class="mrow"><span>${escapeHTML(k)}</span><span class="track"><i class="${k === 'Real (original)' ? 'realbar' : ''}" style="width:${v * 100}%"></i></span><b>${Math.round(v * 100)}%</b></div>`).join('');
+  document.getElementById('model-lede').textContent += ` Trained on ${m.n_train_videos} videos, validated on ${m.n_val_videos}.`;
+  document.getElementById('model').hidden = false;
+}).catch(() => {});
+</script>
+</body>
+</html>
